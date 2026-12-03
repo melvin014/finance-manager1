@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Finance Manager</title>
+<meta name="description" content="Payday planner: savings, bills, petrol and spending money.">
+<meta name="theme-color" content="#2A49B8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finance">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Public+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: the payday sum leads; bills and savings sit below as a two-column band */
+:root {
+  --bg: #EDF0EE; --surface: #FAFBFA; --sunk: #E2E7E4; --ink: #15201B; --muted: #5A6862; --line: #D3DBD7;
+  --accent: #2A49B8; --accent-ink: #FFFFFF;
+  --good: #1D7449; --warn: #A86300; --bad: #B0281F;
+  --good-bg: #DCEFE3; --warn-bg: #F6E8D2; --bad-bg: #F6DDDA;
+  --save: #2E7F51;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Public Sans", "Segoe UI", system-ui, sans-serif;
+  --f-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0F1412; --surface: #171E1B; --sunk: #202925; --ink: #E4EBE7; --muted: #98A69F; --line: #2B3632;
+  --accent: #8CA3FF; --accent-ink: #0F1412;
+  --good: #5DC28C; --warn: #E3A44A; --bad: #F2857C;
+  --good-bg: #183324; --warn-bg: #352812; --bad-bg: #3A1D1A;
+  --save: #6FCB94;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0F1412; --surface: #171E1B; --sunk: #202925; --ink: #E4EBE7; --muted: #98A69F; --line: #2B3632;
+  --accent: #8CA3FF; --accent-ink: #0F1412;
+  --good: #5DC28C; --warn: #E3A44A; --bad: #F2857C;
+  --good-bg: #183324; --warn-bg: #352812; --bad-bg: #3A1D1A;
+  --save: #6FCB94;
+  color-scheme: dark }
+
+* { box-sizing: border-box }
+html { -webkit-text-size-adjust: 100% }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-top: max(20px, env(safe-area-inset-top, 0px)); padding-bottom: max(48px, env(safe-area-inset-bottom, 0px)) }
+.wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px }
+h1, h2 { font-family: var(--f-display); font-weight: 700; margin: 0; text-wrap: balance; letter-spacing: -0.01em }
+h1 { font-size: 1.6rem } h2 { font-size: 1.15rem }
+.num { font-family: var(--f-num); font-variant-numeric: tabular-nums }
+.label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600 }
+.muted { color: var(--muted) } .small { font-size: 0.85rem }
+p { margin: 0 }
+button, input { font: inherit; color: inherit }
+button { cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); padding: 7px 12px; font-weight: 500 }
+button:hover { border-color: var(--muted) }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
+button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+input { background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; min-width: 0 }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; justify-content: space-between }
+.monthnav { display: flex; align-items: center; gap: 6px }
+.monthnav strong { font-family: var(--f-display); font-size: 1.05rem; min-width: 9.5em; text-align: center }
+.monthnav button { padding: 4px 10px }
+.banner { border-radius: var(--r); padding: 12px 16px; background: var(--warn-bg) }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0 }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
+
+/* the payday sum */
+.plan { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: stretch }
+@media (max-width: 760px) { .plan { grid-template-columns: 1fr } }
+.sum { display: flex; flex-direction: column }
+.line { display: grid; grid-template-columns: 1.6em 1fr auto; gap: 10px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line) }
+.line:first-child { border-top: 0 }
+.line .op { font-family: var(--f-num); color: var(--muted); text-align: center; font-size: 1.1rem }
+.line .what { min-width: 0 } .line .what b { display: block; font-weight: 600 }
+.line .amt { font-family: var(--f-num); font-size: 1.1rem; text-align: right }
+.line.carried .amt, .line.carried .op { color: var(--good) }
+.line.total { border-top: 2px solid var(--ink) }
+.line.total .amt { font-size: 2rem; font-weight: 500; letter-spacing: -0.02em }
+.tick { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); cursor: pointer; margin-top: 2px }
+.tick input { width: 16px; height: 16px; accent-color: var(--good); margin: 0 }
+.tick.done { color: var(--good) }
+.estimate { font-size: 0.72rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); margin-left: 6px; vertical-align: 1px }
+.carry { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px }
+.carry > span { flex: 1 1 100% }
+.carry input { width: 7.5em } .carry button { padding: 5px 10px }
+.carry.plain { background: var(--sunk) }
+.line.sub { padding: 8px 0; font-size: 0.92rem }
+.line.sub .amt { font-size: 1rem; color: var(--muted) }
+.line.sub .what span { display: block }
+.line .x { border: 1px solid var(--line); background: none; color: var(--muted); padding: 0 7px; margin-left: 6px; font-size: 0.95rem; line-height: 1.4; vertical-align: 2px }
+.saveedit { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center }
+.saveedit input { width: 8em } .saveedit button { padding: 5px 10px }
+.behind { color: var(--warn); font-weight: 600 } .over { color: var(--good); font-weight: 600 }
+.pace { background: var(--sunk); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 12px; justify-content: center }
+.pace .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px }
+.pace .row .num { font-size: 1.25rem }
+.pace .ontrack { border-top: 1px solid var(--line); padding-top: 12px; font-size: 0.92rem }
+
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start }
+@media (max-width: 760px) { .cols { grid-template-columns: 1fr } }
+
+.bills { list-style: none; margin: 0; padding: 0 }
+.bill { display: grid; grid-template-columns: 3.4em 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line) }
+.bill:first-child { border-top: 0 }
+.bill .when { font-family: var(--f-num); font-size: 0.75rem; color: var(--muted); line-height: 1.2; text-align: center }
+.bill .when b { display: block; font-size: 1.15rem; color: var(--ink); font-weight: 500 }
+.bill .name { min-width: 0; overflow-wrap: anywhere } .bill .name div { font-weight: 600 }
+.bill .amt { font-family: var(--f-num); text-align: right }
+.bill.gone .name div, .bill.gone .amt, .bill.gone .when b { color: var(--muted) }
+.chip { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap }
+.chip.gone { background: var(--sunk); color: var(--muted) } .chip.soon { background: var(--warn-bg); color: var(--warn) } .chip.later { background: var(--good-bg); color: var(--good) }
+.totals { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 10px; font-weight: 600 }
+
+.big { font-family: var(--f-num); font-size: 1.75rem; font-weight: 500; letter-spacing: -0.02em; line-height: 1.15 }
+.meter { height: 10px; border-radius: 5px; background: var(--sunk); overflow: hidden }
+.meter i { display: block; height: 100%; background: var(--save); border-radius: 5px }
+.callout { border-radius: 8px; padding: 10px 12px; font-size: 0.92rem }
+.callout.good { background: var(--good-bg) } .callout.warn { background: var(--warn-bg) }
+.empty { color: var(--muted); font-size: 0.9rem; padding: 6px 0 }
+.rec { display: grid; grid-template-columns: 1fr auto auto auto; gap: 4px 14px; font-size: 0.85rem; align-items: center }
+.rec .h { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600 }
+.rec .n { font-family: var(--f-num); text-align: right }
+.rec .ok { color: var(--good); font-weight: 600 } .rec .short { color: var(--warn); font-weight: 600 }
+
+dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 0; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px) }
+dialog::backdrop { background: rgb(0 0 0 / 0.45) }
+.dlg { padding: 20px; display: flex; flex-direction: column; gap: 14px }
+.dlg-head { display: flex; justify-content: space-between; align-items: center; gap: 10px }
+.form { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px }
+.form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 500; min-width: 0 }
+.form .wide { grid-column: 1 / -1 }
+.form .hint { font-weight: 400; color: var(--muted); font-size: 0.8rem }
+@media (max-width: 480px) { .form { grid-template-columns: 1fr } }
+.billrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line) }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 0.9rem; z-index: 50; max-width: calc(100vw - 32px) }
+.backup { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 14px }
+.backup p { flex: 1 1 100% }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Finance Manager</h1>
+      <span class="muted small" id="cycleLabel"></span>
+    </div>
+    <div class="monthnav">
+      <button id="prevM" aria-label="Previous month">‹</button>
+      <strong id="monthLabel"></strong>
+      <button id="nextM" aria-label="Next month">›</button>
+    </div>
+    <button data-open="settings">Settings</button>
+  </header>
+
+  <div id="status" class="banner" hidden></div>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Payday plan</h2><span class="muted small" id="planNote"></span></div>
+    <div class="plan">
+      <div class="sum" id="sum"></div>
+      <div class="pace" id="pace"></div>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section class="panel">
+      <div class="panel-head"><h2>Bills by deadline</h2><button data-open="bills">Edit bills</button></div>
+      <ul class="bills" id="billsList"></ul>
+      <div class="totals" id="billsTotal"></div>
+    </section>
+    <section class="panel" id="savings"></section>
+  </div>
+  <p class="muted small">Payday is the last working day of each month, skipping weekends and England &amp; Wales bank holidays. Each month here runs from one payday to the day before the next.</p>
+</div>
+
+<dialog id="dlgPay"><form class="dlg" id="formPay">
+  <div class="dlg-head"><h2>Log pay</h2><button type="button" data-close>Close</button></div>
+  <div class="form"><label class="wide">Amount that landed in NatWest (£)<input id="pAmount" type="number" step="0.01" min="0" required inputmode="decimal"><span class="hint" id="pHint"></span></label></div>
+  <div><button class="primary" type="submit">Save pay</button></div>
+</form></dialog>
+
+<dialog id="dlgSettings"><form class="dlg" id="formSettings">
+  <div class="dlg-head"><h2>Settings</h2><button type="button" data-close>Close</button></div>
+  <div class="form">
+    <label>Usual take-home pay (£)<input id="sPay" type="number" step="0.01" min="0" inputmode="decimal"><span class="hint">Used as an estimate until you log the real amount.</span></label>
+    <label>Save from pay (%)<input id="sPct" type="number" step="1" min="0" max="100" inputmode="numeric"><span class="hint">Share of your full pay that goes to savings as soon as it lands, before bills and petrol.</span></label>
+    <label class="wide">Monthly transfer to Nationwide (£)<input id="sTransfer" type="number" step="0.01" min="0" inputmode="decimal"><span class="hint">Your standing order. Leave empty to use the exact total of your bills.</span></label>
+    <label>Petrol each month (£)<input id="sPetrol" type="number" step="1" min="0" inputmode="decimal"><span class="hint">Taken off after savings and bills.</span></label>
+    <label>Savings goal (£)<input id="sGoal" type="number" step="1" min="0" inputmode="decimal"></label>
+  </div>
+  <div><button class="primary" type="submit">Save settings</button></div>
+  <div class="backup">
+    <p class="small muted">Your data is saved only on this device. Export a backup now and then, and import it on a new phone or after clearing your browser. <span id="lastBackup"></span></p>
+    <button type="button" data-export>Export backup</button>
+    <button type="button" data-import>Import backup</button>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+  </div>
+</form></dialog>
+
+<dialog id="dlgBills"><div class="dlg">
+  <div class="dlg-head"><h2>Bills</h2><button type="button" data-close>Close</button></div>
+  <div id="billsEditList"></div>
+  <form class="form" id="formBill">
+    <input type="hidden" id="bId">
+    <label class="wide">Name<input id="bName" required placeholder="Phone contract"></label>
+    <label>Amount (£)<input id="bAmount" type="number" step="0.01" min="0" required inputmode="decimal"></label>
+    <label>Comes out on day<input id="bDay" type="number" min="1" max="31" required inputmode="numeric"></label>
+    <div class="wide" style="display:flex;gap:8px"><button class="primary" type="submit" id="saveBill">Add bill</button><button type="button" id="cancelBill" hidden>Cancel edit</button></div>
+  </form>
+</div></dialog>
+
+<dialog id="dlgSavings"><form class="dlg" id="formSavings">
+  <div class="dlg-head"><h2>Update savings balance</h2><button type="button" data-close>Close</button></div>
+  <div class="form"><label class="wide">NatWest savings balance today (£)<input id="svBal" type="number" step="0.01" min="0" required inputmode="decimal"><span class="hint">Update it each month after moving your savings, so the savings check can compare it with your plan.</span></label></div>
+  <div><button class="primary" type="submit">Save balance</button></div>
+</form></dialog>
+
+<script>
+// @pure-start
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseIso = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const monthKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+const shiftMonth = (k, n) => { const [y, m] = k.split('-').map(Number); return monthKey(new Date(y, m - 1 + n, 1)); };
+const daysBetween = (a, b) => Math.round((parseIso(b) - parseIso(a)) / 864e5);
+
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4,
+    f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30,
+    i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+    month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, month - 1, day);
+}
+
+// England & Wales bank holidays, with weekend substitutes
+const holidayCache = {};
+function bankHolidays(y) {
+  if (holidayCache[y]) return holidayCache[y];
+  const s = new Set(), weekend = d => d.getDay() === 0 || d.getDay() === 6;
+  const sub = d => { while (weekend(d) || s.has(iso(d))) d = addDays(d, 1); return d; };
+  const firstMon = m => { let d = new Date(y, m, 1); while (d.getDay() !== 1) d = addDays(d, 1); return d; };
+  const lastMon = m => { let d = new Date(y, m + 1, 0); while (d.getDay() !== 1) d = addDays(d, -1); return d; };
+  const e = easter(y);
+  [sub(new Date(y, 0, 1)), addDays(e, -2), addDays(e, 1), firstMon(4), lastMon(4), lastMon(7)].forEach(d => s.add(iso(d)));
+  s.add(iso(sub(new Date(y, 11, 25))));
+  s.add(iso(sub(new Date(y, 11, 26))));
+  return holidayCache[y] = s;
+}
+
+// Last working day of month k ("YYYY-MM")
+function payday(k) {
+  const [y, m] = k.split('-').map(Number);
+  let d = new Date(y, m, 0);
+  const h = bankHolidays(y);
+  while (d.getDay() === 0 || d.getDay() === 6 || h.has(iso(d))) d = addDays(d, -1);
+  return iso(d);
+}
+
+// Budget month k is funded by the previous month's pay: previous payday .. day before this month's payday
+function cycle(k) {
+  return { start: payday(shiftMonth(k, -1)), end: iso(addDays(parseIso(payday(k)), -1)) };
+}
+// Direct debits due on a weekend or bank holiday come out the next working day
+function nextWorkingDay(dateIso) {
+  let d = parseIso(dateIso);
+  while (d.getDay() === 0 || d.getDay() === 6 || bankHolidays(d.getFullYear()).has(iso(d))) d = addDays(d, 1);
+  return iso(d);
+}
+const cycleKeyFor = dateIso => { const k = dateIso.slice(0, 7); return dateIso >= payday(k) ? shiftMonth(k, 1) : k; };
+
+const round2 = n => Math.round(n * 100) / 100;
+// Pay yourself first: savePct% of the full pay goes to savings the moment it lands,
+// then bills and petrol come out of the rest; what remains is spending money.
+// Once the real amount saved is known it replaces the target.
+function plan({ pay, billsTotal, savePct, saved, petrol = 0 }) {
+  const target = round2(pay * savePct / 100);
+  const savings = saved ?? target;
+  const afterSavings = round2(pay - savings);
+  const left = round2(afterSavings - billsTotal - petrol);
+  return { afterSavings, target, savings, petrol, left };
+}
+// snaps: one {id: budget month, balance, planned} per month. Saved = growth since the previous month's balance
+function savingsRecord(snaps) {
+  const byK = Object.fromEntries(snaps.map(s => [s.id, s]));
+  return [...snaps].sort((a, b) => a.id.localeCompare(b.id)).map(s => {
+    const prev = byK[shiftMonth(s.id, -1)];
+    const saved = prev ? round2(s.balance - prev.balance) : null;
+    return { k: s.id, planned: s.planned ?? null, saved, diff: saved != null && s.planned != null ? round2(saved - s.planned) : null };
+  });
+}
+// @pure-end
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
+const gbp0 = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 });
+const money = n => gbp.format(n || 0);
+const money0 = n => gbp0.format(n || 0);
+const today = () => iso(new Date());
+const monthName = (k, opts = { month: 'long', year: 'numeric' }) => { const [y, m] = k.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('en-GB', opts); };
+const fmtDay = s => parseIso(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+
+const S = { db: null, settings: {}, bills: [], months: {}, savings: [], month: cycleKeyFor(today()) };
+const num = v => v === '' || v == null ? null : Number(v);
+const savePct = () => S.settings.savePct ?? 40;
+
+let chain = Promise.resolve();
+function write(fn, okMsg) {
+  if (!S.db) { toast('Storage isn\'t ready yet. Try again.'); return; }
+  chain = chain.then(fn).then(() => okMsg && toast(okMsg)).catch(e => toast(`Couldn't save: ${e?.message || e}`));
+}
+const monthDoc = k => S.db.doc(`finance/main/months/${k}`);
+const setMonth = (k, change, msg) => write(() => monthDoc(k).set({ ...(S.months[k] || {}), ...change }), msg);
+
+// Leftover from the month before k that was carried into k's spending money
+const carriedInto = k => Number(S.months[shiftMonth(k, -1)]?.leftoverCarried) || 0;
+
+function render() {
+  const k = S.month, { start, end } = cycle(k), t = today();
+  const m = S.months[k] || {}, usual = Number(S.settings.usualPay) || 0;
+  const pay = m.pay ?? usual, estimated = m.pay == null;
+  const billsTotal = S.bills.reduce((s, b) => s + (Number(b.amount) || 0), 0);
+  const billsOut = Number(S.settings.billsTransfer) || billsTotal;
+  const cycleDays = daysBetween(start, end) + 1;
+  const petrolBudget = m.petrol ?? (Number(S.settings.petrol) || 0);
+  const p = plan({ pay, billsTotal: billsOut, savePct: savePct(), saved: m.saved, petrol: petrolBudget });
+  const carriedIn = carriedInto(k);
+  const leftNow = round2(p.left + carriedIn);
+  const isNow = t >= start && t <= end, nextPay = iso(addDays(parseIso(end), 1));
+
+  $('#monthLabel').textContent = monthName(k);
+  $('#cycleLabel').textContent = `${fmtDay(start)} – ${fmtDay(end)}`;
+  $('#planNote').textContent = isNow ? `${daysBetween(t, nextPay)} days until payday (${fmtDay(nextPay)})` : t > end ? 'Finished' : 'Coming up';
+
+  const diff = m.saved != null ? round2(m.saved - p.target) : null, tgt = `your ${savePct()}% target of ${money(p.target)}`;
+  const saveNote = diff == null ? `${savePct()}% of your ${money(pay)} pay`
+    : Math.abs(diff) < 0.005 ? `On ${tgt}`
+    : diff < 0 ? `<span class="behind">${money(-diff)} behind</span> ${tgt}` : `<span class="over">${money(diff)} over</span> ${tgt}`;
+  const saveEdit = `<span class="saveedit"><input id="saveAmt" type="number" step="0.01" min="0" inputmode="decimal" value="${m.saved ?? p.target}" aria-label="Amount you're saving this month"><button class="primary" data-save-apply>Save</button>${m.saved != null ? `<button data-save-reset>Back to ${savePct()}%</button>` : ''}<button data-save-cancel>Cancel</button></span>`;
+  const tick = (key, text) => `<label class="tick ${m[key] ? 'done' : ''}"><input type="checkbox" data-tick="${key}"${m[key] ? ' checked' : ''}>${m[key] ? 'Done' : text}</label>`;
+
+  // Once this month's pay has landed: carry last month's leftover into spending, or move it to savings
+  const prevK = shiftMonth(k, -1), pm = S.months[prevK] || {}, prevName = monthName(prevK, { month: 'long' });
+  const hadPrev = Object.keys(S.months).some(x => x <= prevK) || S.savings.some(s => s.id <= prevK);
+  const carry = !hadPrev || t < start ? ''
+    : pm.leftoverMoved != null ? `<div class="callout good carry">${money(pm.leftoverMoved)} left over from ${prevName} moved to savings. <button class="link" data-leftover-undo>Undo</button></div>`
+    : pm.leftoverCarried > 0 ? `<div class="callout good carry">${money(pm.leftoverCarried)} left over from ${prevName} added to this month's spending. <button class="link" data-carry-undo>Undo</button></div>`
+    : pm.leftoverCarried === 0 ? `<div class="callout plain carry small muted">Nothing carried over from ${prevName}. <button class="link" data-carry-undo>Change</button></div>`
+    : `<form class="callout warn carry" id="formLeftover"><span>Got money left over from ${prevName}? Check your Revolut balance from just before this pay landed, then choose where it goes.</span><input id="loAmt" type="number" step="0.01" min="0" inputmode="decimal" required value="${Math.max(0, monthLeft(prevK))}" aria-label="Amount left over from ${prevName}"><button class="primary" type="submit" data-to="spend">Add to spending</button><button type="submit" data-to="save">Move to savings</button><button type="button" class="link" data-carry-none>Nothing left</button></form>`;
+
+  $('#sum').innerHTML = `${carry}
+    <div class="line"><span class="op"></span><span class="what"><b>Pay${estimated ? '<span class="estimate">Estimate</span>' : ''}</b><button class="link small" data-open="pay">${estimated ? 'Log pay' : 'Change'}</button></span>
+      <span class="amt">${money(pay)}</span></div>
+    <div class="line"><span class="op">−</span><span class="what"><b>Savings → NatWest</b>${diff != null && Math.abs(diff) >= 0.005 ? `<span class="small">${saveNote}</span><br>` : ''}${S.editSave ? saveEdit : tick('savingsMoved', `Move ${money(p.savings)} to savings`)}</span>
+      <span class="amt">${money(p.savings)}<button class="x" data-save-edit aria-label="Change this month's savings amount" title="Change amount">×</button></span></div>
+    <div class="line"><span class="op">−</span><span class="what"><b>Bills → Nationwide</b>${billsOut ? tick('billsMoved', `Move ${money(billsOut)} to Nationwide`) : ''}</span>
+      <span class="amt">${money(billsOut)}</span></div>
+    <div class="line"><span class="op">−</span><span class="what"><b>Petrol</b></span><span class="amt">${money(petrolBudget)}</span></div>
+    ${carriedIn ? `<div class="line carried"><span class="op">+</span><span class="what"><b>Carried over from ${prevName}</b></span><span class="amt">${money(carriedIn)}</span></div>` : ''}
+    <div class="line total"><span class="op">=</span><span class="what"><b>Left to spend</b></span>
+      <span class="amt">${money(leftNow)}</span></div>`;
+
+  // What's really left, spread over the days remaining until payday
+  const daysLeft = isNow ? daysBetween(t, end) + 1 : cycleDays, perDay = Math.max(0, leftNow) / daysLeft;
+  $('#pace').innerHTML = `
+    <div class="row"><span class="label">Per week</span><span class="num">${money0(perDay * 7)}</span></div>
+    <div class="row"><span class="label">Per day</span><span class="num">${money(perDay)}</span></div>
+    <p class="ontrack">${leftNow < 0 ? `You're ${money(-leftNow)} over for this month.` : `${money(leftNow)} spread over the ${daysLeft} day${daysLeft === 1 ? '' : 's'} ${isNow ? 'until payday' : 'of this month'}.`}</p>`;
+
+  // bills, by when they come out in calendar month k
+  const [y, mo] = k.split('-').map(Number), dim = new Date(y, mo, 0).getDate();
+  const bills = S.bills.map(b => ({ ...b, due: nextWorkingDay(`${k}-${pad(Math.min(b.day, dim))}`) })).sort((a, b) => a.due.localeCompare(b.due));
+  $('#billsList').innerHTML = bills.length ? bills.map(b => {
+    const days = daysBetween(t, b.due), state = days < 0 ? 'gone' : days <= 3 ? 'soon' : 'later';
+    const label = state === 'gone' ? 'Gone out' : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+    return `<li class="bill ${state}"><div class="when"><b>${parseIso(b.due).getDate()}</b>${parseIso(b.due).toLocaleDateString('en-GB', { month: 'short' })}</div>
+      <div class="name"><div>${esc(b.name)}</div><span class="chip ${state}">${label}</span></div><div class="amt">${money(b.amount)}</div></li>`;
+  }).join('') : `<li class="empty">No bills yet. <button class="link" data-open="bills">Add your bills</button> with the day each one comes out of Nationwide.</li>`;
+  $('#billsTotal').innerHTML = bills.length ? `<span>Each month</span><span class="num">${money(billsTotal)}</span>` : '';
+
+  // savings
+  const sav = [...S.savings].sort((a, b) => a.id.localeCompare(b.id)).at(-1);
+  const goal = Number(S.settings.savingsGoal) || 0, bal = sav ? Number(sav.balance) : null;
+  const toGo = goal && bal != null ? Math.max(0, goal - bal) : null;
+  const months = toGo && p.savings > 0 ? Math.ceil(toGo / p.savings) : null;
+  const emergency = Math.round((billsTotal + p.petrol + p.left) * 3 / 50) * 50;
+  $('#savings').innerHTML = `
+    <div class="panel-head"><h2>Savings</h2><button data-open="savings">Update balance</button></div>
+    <span class="big">${bal != null ? money0(bal) : '—'}</span>
+    ${sav ? `<span class="small muted">As of ${fmtDay(sav.date)}</span>` : '<span class="small muted">Enter your NatWest savings balance to track it.</span>'}
+    ${goal && bal != null ? `<div class="meter" role="img" aria-label="${Math.round(Math.min(1, bal / goal) * 100)}% of goal"><i style="width:${Math.min(100, bal / goal * 100)}%"></i></div>
+      <p class="small">${toGo ? `${money0(toGo)} to your ${money0(goal)} goal${months ? `, about ${months} month${months === 1 ? '' : 's'} at ${money0(p.savings)} a month` : ''}.` : `You've reached your ${money0(goal)} goal.`}</p>` : ''}
+    ${savingsCheck()}
+    ${emergency > 0 ? `<p class="small muted">First milestone: an emergency fund of about <strong>${money0(emergency)}</strong>, three months of your bills and spending.${bal != null && bal >= emergency ? ' Done.' : ''}</p>` : ''}`;
+}
+
+function monthPlan(k) {
+  const m = S.months[k] || {};
+  const billsTotal = Number(S.settings.billsTransfer) || S.bills.reduce((s, b) => s + (Number(b.amount) || 0), 0);
+  return plan({ pay: m.pay ?? (Number(S.settings.usualPay) || 0), billsTotal, savePct: savePct(), saved: m.saved, petrol: m.petrol ?? (Number(S.settings.petrol) || 0) });
+}
+const plannedSavings = k => monthPlan(k).target;
+// What the plan expects to be left at the end of the month, including anything carried into it
+const monthLeft = k => round2(monthPlan(k).left + carriedInto(k));
+
+function addToSavings(k, delta) {
+  const last = S.savings.filter(s => s.id <= k).sort((a, b) => a.id.localeCompare(b.id)).at(-1);
+  const balance = round2((Number(last?.balance) || 0) + delta);
+  write(() => S.db.doc(`finance/main/savings/${k}`).set({ date: today(), balance, planned: plannedSavings(k) }));
+  return balance;
+}
+
+// amount null undoes the move
+function moveLeftover(k, amount) {
+  const prevK = shiftMonth(k, -1), done = S.months[prevK]?.leftoverMoved || 0;
+  const balance = addToSavings(k, amount == null ? -done : amount);
+  setMonth(prevK, { leftoverMoved: amount }, amount == null ? 'Leftover move undone' : `Savings balance is now ${money(balance)}`);
+}
+
+// Carry last month's leftover into this month's spending; null undoes it
+function carryLeftover(k, amount) {
+  setMonth(shiftMonth(k, -1), { leftoverCarried: amount },
+    amount == null ? 'Carry-over undone' : amount > 0 ? `${money(amount)} added to this month's spending` : 'Noted: nothing to carry over');
+}
+
+// Ticking the savings move adds it to the savings balance; unticking takes back what was added
+function moveSavings(on) {
+  const k = S.month, m = S.months[k] || {};
+  const amount = on ? monthPlan(k).savings : (m.savingsAdded || 0);
+  const balance = addToSavings(k, on ? amount : -amount);
+  setMonth(k, { savingsMoved: on, savingsAdded: on ? amount : null }, on ? `Savings balance is now ${money(balance)}` : 'Savings move undone');
+}
+
+function savingsCheck() {
+  const rec = savingsRecord(S.savings.map(s => ({ ...s, balance: Number(s.balance) }))).filter(r => r.diff != null);
+  if (!rec.length) return S.savings.length ? '<p class="small muted">The savings check starts when you update your balance again next month.</p>' : '';
+  const last = rec.at(-1), name = monthName(last.k, { month: 'long' });
+  const notMoved = last.k === cycleKeyFor(today()) && !(S.months[last.k] || {}).savingsMoved;
+  const msg = last.diff >= -0.5
+    ? `<div class="callout good">On track for ${name}: you saved ${money(last.saved)}${last.diff > 0.5 ? `, ${money(last.diff)} more than planned` : ', as planned'}.</div>`
+    : `<div class="callout warn">Short by <strong>${money(-last.diff)}</strong> in ${name}: your savings grew ${money(last.saved)} but the plan was ${money(last.planned)}.${notMoved ? ' Have you moved this month\'s savings yet?' : ' Top it up from your spending money before it goes.'}</div>`;
+  const rows = rec.slice(-6).reverse().map(r => `<span>${monthName(r.k, { month: 'short', year: 'numeric' })}</span><span class="n">${money0(r.planned)}</span><span class="n">${money0(r.saved)}</span><span class="n ${r.diff >= -0.5 ? 'ok' : 'short'}">${r.diff >= -0.5 ? 'On track' : '−' + money0(-r.diff)}</span>`).join('');
+  return `${msg}<div class="rec"><span class="h">Month</span><span class="h n">Planned</span><span class="h n">Saved</span><span class="h n">Result</span>${rows}</div>`;
+}
+
+function renderBillsEdit() {
+  $('#billsEditList').innerHTML = S.bills.length ? [...S.bills].sort((a, b) => a.day - b.day).map(b => `<div class="billrow"><span><strong>${esc(b.name)}</strong> <span class="muted small">day ${b.day}</span></span><span style="display:flex;gap:8px;align-items:center"><span class="num">${money(b.amount)}</span><button data-edit-bill="${esc(b.id)}">Edit</button><button data-del-bill="${esc(b.id)}">Delete</button></span></div>`).join('')
+    : '<p class="empty">No bills yet. Add each one that comes out of Nationwide.</p>';
+}
+function resetBillForm() { $('#formBill').reset(); $('#bId').value = ''; $('#saveBill').textContent = 'Add bill'; $('#cancelBill').hidden = true; }
+let toastT;
+function toast(msg) { let el = $('.toast'); if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.append(el); } el.textContent = msg; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 3500); }
+
+function openDlg(name) {
+  if (name === 'pay') {
+    const m = S.months[S.month] || {};
+    $('#pAmount').value = m.pay ?? S.settings.usualPay ?? '';
+    $('#pHint').textContent = `The pay that landed on ${fmtDay(cycle(S.month).start)}, including any overtime.`;
+  }
+  if (name === 'settings') {
+    const s = S.settings;
+    $('#sPay').value = s.usualPay ?? ''; $('#sPct').value = savePct(); $('#sPetrol').value = s.petrol ?? ''; $('#sTransfer').value = s.billsTransfer ?? ''; $('#sGoal').value = s.savingsGoal ?? '';
+  }
+  if (name === 'bills') { resetBillForm(); renderBillsEdit(); }
+  if (name === 'savings') $('#svBal').value = [...S.savings].sort((a, b) => a.id.localeCompare(b.id)).at(-1)?.balance ?? '';
+  $('#dlg' + name[0].toUpperCase() + name.slice(1)).showModal();
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.open) openDlg(b.dataset.open);
+  if (b.hasAttribute('data-close')) b.closest('dialog').close();
+  if (b.dataset.editBill) {
+    const x = S.bills.find(i => i.id === b.dataset.editBill);
+    $('#bId').value = x.id; $('#bName').value = x.name; $('#bAmount').value = x.amount; $('#bDay').value = x.day;
+    $('#saveBill').textContent = 'Save changes'; $('#cancelBill').hidden = false;
+  }
+  if (b.hasAttribute('data-leftover-undo')) moveLeftover(S.month, null);
+  if (b.hasAttribute('data-carry-undo')) carryLeftover(S.month, null);
+  if (b.hasAttribute('data-carry-none')) carryLeftover(S.month, 0);
+  if (b.hasAttribute('data-save-edit')) { S.editSave = !S.editSave; render(); $('#saveAmt')?.focus(); }
+  if (b.hasAttribute('data-save-cancel')) { S.editSave = false; render(); }
+  if (b.hasAttribute('data-save-apply')) {
+    const v = $('#saveAmt').value; S.editSave = false;
+    if (v !== '') setMonth(S.month, { saved: round2(Number(v)) }, 'Savings amount updated');
+    render();
+  }
+  if (b.hasAttribute('data-save-reset')) { S.editSave = false; setMonth(S.month, { saved: null }, `Back to your ${savePct()}% target`); render(); }
+  if (b.dataset.delBill) { const id = b.dataset.delBill; write(() => S.db.doc(`finance/main/bills/${id}`).delete(), 'Bill deleted'); }
+});
+document.addEventListener('keydown', e => { if (e.target.id === 'saveAmt' && e.key === 'Enter') { e.preventDefault(); document.querySelector('[data-save-apply]').click(); } });
+document.addEventListener('change', e => {
+  const key = e.target.dataset.tick;
+  if (key === 'savingsMoved') moveSavings(e.target.checked);
+  else if (key) setMonth(S.month, { [key]: e.target.checked });
+});
+$('#prevM').onclick = () => { S.month = shiftMonth(S.month, -1); S.editSave = false; render(); };
+$('#nextM').onclick = () => { S.month = shiftMonth(S.month, 1); S.editSave = false; render(); };
+$('#cancelBill').onclick = resetBillForm;
+$('#formPay').addEventListener('submit', e => { e.preventDefault(); setMonth(S.month, { pay: Number($('#pAmount').value) }, 'Pay saved'); $('#dlgPay').close(); });
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'formLeftover') return;
+  e.preventDefault();
+  const amt = round2(Number($('#loAmt').value));
+  if (e.submitter?.dataset.to === 'save') moveLeftover(S.month, amt);
+  else carryLeftover(S.month, amt);
+});
+$('#formSettings').addEventListener('submit', e => {
+  e.preventDefault();
+  const data = { usualPay: num($('#sPay').value), savePct: num($('#sPct').value) ?? 40, petrol: num($('#sPetrol').value), billsTransfer: num($('#sTransfer').value), savingsGoal: num($('#sGoal').value) };
+  write(() => S.db.doc('finance/settings').set(data), 'Settings saved');
+  $('#dlgSettings').close();
+});
+$('#formBill').addEventListener('submit', e => {
+  e.preventDefault();
+  const id = $('#bId').value || 'b' + Date.now().toString(36), editing = !!$('#bId').value;
+  const data = { name: $('#bName').value.trim(), amount: Number($('#bAmount').value), day: Number($('#bDay').value) };
+  write(() => S.db.doc(`finance/main/bills/${id}`).set(data), editing ? 'Bill updated' : 'Bill added');
+  resetBillForm();
+});
+$('#formSavings').addEventListener('submit', e => {
+  e.preventDefault();
+  const d = today(), k = cycleKeyFor(d);
+  write(() => S.db.doc(`finance/main/savings/${k}`).set({ date: d, balance: Number($('#svBal').value), planned: plannedSavings(k) }), 'Savings balance saved');
+  $('#dlgSavings').close();
+});
+
+function status(msg) { const el = $('#status'); el.hidden = !msg; el.textContent = msg || ''; }
+// ---- Local storage on this device (replaces the Claude database) ----
+const KEY = 'finance-manager-v1', BACKUP_KEY = 'finance-manager-last-backup';
+const blank = () => ({ settings: {}, bills: {}, months: {}, savings: {} });
+function loadData() {
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && typeof d === 'object') return { ...blank(), ...d }; } catch {}
+  return blank();
+}
+let DATA = loadData();
+function sync() {
+  S.settings = DATA.settings || {};
+  S.bills = Object.entries(DATA.bills || {}).map(([id, b]) => ({ id, ...b }));
+  S.months = { ...(DATA.months || {}) };
+  S.savings = Object.entries(DATA.savings || {}).map(([id, s]) => ({ id, ...s }));
+}
+function persist() { localStorage.setItem(KEY, JSON.stringify(DATA)); sync(); render(); }
+// Same paths the page used before: finance/settings, finance/main/{bills|months|savings}/<id>
+function locate(path) {
+  const p = path.split('/');
+  if (p[1] === 'settings') return { get: () => DATA.settings, put: v => { DATA.settings = v; } };
+  const col = p[2], id = p[3];
+  return { put: v => { if (v == null) delete DATA[col][id]; else DATA[col][id] = v; } };
+}
+const localDb = {
+  doc: path => ({
+    set: async data => { locate(path).put(JSON.parse(JSON.stringify(data))); persist(); },
+    delete: async () => { locate(path).put(null); persist(); },
+  }),
+};
+
+function exportBackup() {
+  const blob = new Blob([JSON.stringify({ app: 'finance-manager', format: 1, exportedAt: new Date().toISOString(), ...DATA }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `finance-manager-backup-${today()}.json`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  try { localStorage.setItem(BACKUP_KEY, today()); } catch {}
+  showLastBackup(); toast('Backup downloaded');
+}
+async function importBackup(file) {
+  try {
+    const d = JSON.parse(await file.text());
+    if (d.app !== 'finance-manager') throw new Error('That isn\'t a Finance Manager backup file');
+    const hasData = Object.keys(DATA.bills).length || Object.keys(DATA.months).length || Object.keys(DATA.savings).length;
+    if (hasData && !confirm('Replace everything on this device with the backup?')) return;
+    DATA = { settings: d.settings || {}, bills: d.bills || {}, months: d.months || {}, savings: d.savings || {} };
+    persist(); toast('Backup imported');
+    $('#dlgSettings').close(); status('');
+  } catch (e) { toast(`Couldn't import: ${e.message}`); }
+}
+function showLastBackup() {
+  let last = null; try { last = localStorage.getItem(BACKUP_KEY); } catch {}
+  $('#lastBackup').textContent = last ? `Last backup: ${fmtDay(last)}.` : 'No backup yet.';
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.hasAttribute('data-export')) exportBackup();
+  if (b.hasAttribute('data-import')) $('#importFile').click();
+});
+$('#importFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; });
+$('[data-open="settings"]').addEventListener('click', showLastBackup);
+
+try { localStorage.setItem(KEY + '-test', '1'); localStorage.removeItem(KEY + '-test'); S.db = localDb; }
+catch { status('This browser is blocking storage, so nothing can be saved. Try another browser or turn off private mode.'); }
+sync(); render();
+if (S.db && !S.bills.length && !S.savings.length && !Object.keys(S.months).length)
+  status('Welcome! Open Settings to import your backup file, or start by adding your pay and bills.');
+navigator.storage?.persist?.();
+// Keep the days-until-payday count right if the app stays open past midnight
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { S.month = S.month || cycleKeyFor(today()); render(); } });
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+</body>
+</html>
